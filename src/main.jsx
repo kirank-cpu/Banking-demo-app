@@ -5,22 +5,28 @@ import {
   BadgeDollarSign,
   Ban,
   Banknote,
+  BriefcaseBusiness,
   CheckCircle2,
   CircleDollarSign,
   ClipboardList,
   FileCheck2,
+  FilePlus2,
   FileX2,
+  HandCoins,
   Home,
   Landmark,
   LogOut,
   Plus,
   RefreshCw,
+  Scale,
   ShieldCheck,
   UserRound,
-  X,
+  Wallet,
   XCircle
 } from "lucide-react";
 import { api, clearAccessCode, setAccessCode } from "./api.js";
+import { CustomerLoanSummary, DemoClockPanel, LoanApplicationForm, LoanApplications, LoanBook, LoanDashboard, LoanMetrics, MyLoans, isLoanStaff } from "./loans.jsx";
+import { DetailDialog, Detail, Field, FormInput, FormSelect, Metric, PageHead, Status, dateTime, money } from "./ui.jsx";
 import { accountTypes, branches, closureReasons, payoutMethods, tellerTransactionTypes, transactionTypes, transferTypes, validateApplication, validateClosureRequest, validateTransfer } from "../server/rules.js";
 import "../styles.css";
 import "./react.css";
@@ -30,6 +36,9 @@ const users = [
   { username: "reviewer", password: "demo123", name: "Mina Patel", role: "reviewer", label: "Bank Reviewer" },
   { username: "teller", password: "demo123", name: "Jon Mercer", role: "teller", label: "Teller Operations" },
   { username: "customer", password: "demo123", name: "Girish Uppar", role: "customer", label: "Account Holder", customerId: "C1001" },
+  { username: "loanofficer", password: "demo123", name: "Lena Brooks", role: "loanofficer", label: "Lending Hub Officer" },
+  { username: "underwriter", password: "demo123", name: "Marcus Hale", role: "underwriter", label: "Credit Underwriter" },
+  { username: "loanops", password: "demo123", name: "Tessa Nguyen", role: "loanops", label: "Loan Operations" },
   { username: "admin", password: "demo123", name: "Sam Rivera", role: "admin", label: "Admin" }
 ];
 
@@ -37,21 +46,12 @@ const navByRole = {
   applicant: [["dashboard", "Overview", Home], ["apply", "New Application", Plus], ["myApplications", "My Applications", ClipboardList]],
   reviewer: [["dashboard", "Review Queue", FileCheck2], ["applications", "Applications", ClipboardList], ["closures", "Closure Requests", FileX2], ["audit", "Audit Trail", CheckCircle2]],
   teller: [["dashboard", "Operations", Home], ["funding", "Fund Account", BadgeDollarSign], ["transactions", "Transactions", CircleDollarSign]],
-  customer: [["dashboard", "Accounts", Landmark], ["transfer", "Transfer Funds", ArrowLeftRight], ["transactions", "Transactions", CircleDollarSign], ["closeAccount", "Close Account", Ban], ["profile", "Profile", UserRound]],
-  admin: [["dashboard", "Control Center", Home], ["applications", "Applications", ClipboardList], ["closures", "Closure Requests", FileX2], ["accounts", "Accounts", Landmark], ["transactions", "Transactions", CircleDollarSign], ["audit", "Audit Trail", CheckCircle2]]
+  customer: [["dashboard", "Accounts", Landmark], ["transfer", "Transfer Funds", ArrowLeftRight], ["loans", "My Loans", HandCoins], ["applyLoan", "Apply for a Loan", FilePlus2], ["transactions", "Transactions", CircleDollarSign], ["closeAccount", "Close Account", Ban], ["profile", "Profile", UserRound]],
+  loanofficer: [["dashboard", "Lending Hub", BriefcaseBusiness], ["loanApplications", "Loan Applications", ClipboardList], ["loanBook", "Loan Book", Wallet], ["audit", "Audit Trail", CheckCircle2]],
+  underwriter: [["dashboard", "Underwriting Desk", Scale], ["loanApplications", "Loan Applications", ClipboardList], ["loanBook", "Loan Book", Wallet], ["audit", "Audit Trail", CheckCircle2]],
+  loanops: [["dashboard", "Loan Operations", Banknote], ["loanApplications", "Disbursements", ClipboardList], ["loanBook", "Loan Book", Wallet], ["audit", "Audit Trail", CheckCircle2]],
+  admin: [["dashboard", "Control Center", Home], ["applications", "Applications", ClipboardList], ["closures", "Closure Requests", FileX2], ["loanApplications", "Loan Applications", HandCoins], ["loanBook", "Loan Book", Wallet], ["accounts", "Accounts", Landmark], ["transactions", "Transactions", CircleDollarSign], ["audit", "Audit Trail", CheckCircle2]]
 };
-
-function money(value) {
-  return Number(value || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
-}
-
-function dateTime(value) {
-  return value ? new Date(value).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : "-";
-}
-
-function statusClass(status) {
-  return String(status).toLowerCase().replaceAll(" ", "-");
-}
 
 /** The customer record behind a signed-in account holder, with an application fallback. */
 function findCustomerProfile(data, user, customerAccountNumber) {
@@ -110,6 +110,8 @@ function App() {
   const [checkingAccessCode, setCheckingAccessCode] = useState(false);
   const [selectedApplicationId, setSelectedApplicationId] = useState(null);
   const [selectedClosureId, setSelectedClosureId] = useState(null);
+  const [selectedLoanApplicationId, setSelectedLoanApplicationId] = useState(null);
+  const [selectedLoanId, setSelectedLoanId] = useState(null);
   const [selectedAccountNumber, setSelectedAccountNumber] = useState("8001200101");
   const [filters, setFilters] = useState({ search: "", status: "All", transactionType: "All" });
   const [toast, setToast] = useState("");
@@ -193,6 +195,8 @@ function App() {
     setView("dashboard");
     setSelectedApplicationId(null);
     setSelectedClosureId(null);
+    setSelectedLoanApplicationId(null);
+    setSelectedLoanId(null);
     setModal(null);
   }
 
@@ -214,8 +218,18 @@ function App() {
     return <LoginScreen data={data} onLogin={(nextUser, context) => { setSession(nextUser.username); setCustomerAccountNumber(context?.accountNumber || null); setView("dashboard"); }} />;
   }
 
+  // Who is acting, as the lending API sees them. An account holder's customerId
+  // comes from the account they signed in with, not from the shared demo user.
+  const actor = {
+    username: user.username,
+    name: displayName || user.name,
+    role: user.role,
+    customerId: user.role === "customer" ? ownedAccounts(data, user, customerAccountNumber)[0]?.customerId || user.customerId : undefined
+  };
+
   const props = {
     user,
+    actor,
     data,
     apply,
     reload,
@@ -228,6 +242,10 @@ function App() {
     setSelectedApplicationId,
     selectedClosureId,
     setSelectedClosureId,
+    selectedLoanApplicationId,
+    setSelectedLoanApplicationId,
+    selectedLoanId,
+    setSelectedLoanId,
     selectedAccountNumber,
     setSelectedAccountNumber,
     notify,
@@ -240,6 +258,7 @@ function App() {
       <header className="topbar">
         <Brand />
         <div className="top-actions">
+          {data.clockOffsetDays ? <span className="clock-chip" data-testid="demo-clock-chip" title="Loan calendar moved forward by an admin">Loan date +{data.clockOffsetDays}d</span> : null}
           <span className="user-chip" data-testid="current-user"><span className="avatar">{(displayName || user.name)[0]}</span>{displayName} - {user.label}</span>
           <button className="btn secondary" data-testid="logout-button" onClick={confirmSignOut}><LogOut size={17} /> Sign out</button>
         </div>
@@ -249,7 +268,7 @@ function App() {
           <p className="role-title">{user.label}</p>
           <nav className="nav-list" aria-label="Main navigation">
             {navByRole[user.role].map(([id, label, Icon]) => (
-              <button key={id} className={`nav-button ${view === id ? "active" : ""}`} data-testid={`nav-${id}`} onClick={() => { setView(id); setSelectedApplicationId(null); setSelectedClosureId(null); }}>
+              <button key={id} className={`nav-button ${view === id ? "active" : ""}`} data-testid={`nav-${id}`} onClick={() => { setView(id); setSelectedApplicationId(null); setSelectedClosureId(null); setSelectedLoanApplicationId(null); setSelectedLoanId(null); }}>
                 <Icon size={18} /><span>{label}</span>
               </button>
             ))}
@@ -405,10 +424,10 @@ function LoginVisual() {
       <div className="login-copy">
         <span className="login-kicker"><ShieldCheck size={17} /> QA-ready banking lab</span>
         <h1>QA's Trust Bank</h1>
-        <p>Customer onboarding, approvals, funding, transfers, and ledger checks in one realistic practice app.</p>
+        <p>Onboarding, approvals, funding, transfers, loans, and ledger checks in one realistic practice app.</p>
         <div className="login-stats" aria-label="Demo workflow summary">
-          <span><strong>4</strong> role journeys</span>
-          <span><strong>15+</strong> testable screens</span>
+          <span><strong>7</strong> role journeys</span>
+          <span><strong>25+</strong> testable screens</span>
           <span><strong>1</strong> shared database</span>
         </div>
       </div>
@@ -533,6 +552,10 @@ function CurrentView(props) {
   if (props.view === "apply") return <ApplicationForm {...props} />;
   if (props.view === "myApplications") return <Applications {...props} onlyMine />;
   if (props.view === "applications") return <Applications {...props} />;
+  if (props.view === "applyLoan") return <LoanApplicationForm {...props} />;
+  if (props.view === "loans") return <MyLoans {...props} />;
+  if (props.view === "loanApplications") return <LoanApplications {...props} />;
+  if (props.view === "loanBook") return <LoanBook {...props} />;
   if (props.view === "transfer") return <TransferFunds {...props} />;
   if (props.view === "closeAccount") return <CloseAccount {...props} />;
   if (props.view === "closures") return <ClosureRequests {...props} />;
@@ -544,17 +567,10 @@ function CurrentView(props) {
   return <Dashboard {...props} />;
 }
 
-function PageHead({ title, subtitle, children }) {
-  return <div className="page-head"><div><h1>{title}</h1><p className="muted">{subtitle}</p></div>{children}</div>;
-}
-
-function Metric({ label, value, testId }) {
-  return <article className="metric" data-testid={testId}><div className="metric-label">{label}</div><div className="metric-value">{value}</div></article>;
-}
-
 function Dashboard(props) {
   const { user, data, setView, customerAccountNumber, setSelectedApplicationId } = props;
-  if (user.role === "customer") return <CustomerDashboard user={user} data={data} customerAccountNumber={customerAccountNumber} />;
+  if (user.role === "customer") return <CustomerDashboard user={user} data={data} customerAccountNumber={customerAccountNumber} actor={props.actor} setView={setView} />;
+  if (isLoanStaff(user.role)) return <LoanDashboard {...props} />;
   if (user.role === "applicant") {
     const mine = data.applications.filter((app) => app.ownerUsername === user.username);
     return (
@@ -589,21 +605,24 @@ function Dashboard(props) {
           <Metric label="Registered customers" value={data.customers.length} testId="customer-count" />
         </section>
       )}
+      {user.role === "admin" && <LoanMetrics data={data} />}
       <section className="panel stack-top">
         <h2>Recent activity</h2>
         <AuditList audit={data.audit.slice(-5).reverse()} />
       </section>
+      {user.role === "admin" && <DemoClockPanel data={data} actor={props.actor} apply={props.apply} notify={props.notify} />}
     </>
   );
 }
 
-function CustomerDashboard({ user, data, customerAccountNumber }) {
+function CustomerDashboard({ user, data, customerAccountNumber, actor, setView }) {
   const accounts = ownedAccounts(data, user, customerAccountNumber);
   const accountNumbers = accounts.map((account) => account.accountNumber);
   return (
     <>
       <PageHead title="Account dashboard" subtitle="Balances and recent transaction activity for the account holder." />
       <section className="grid two">{accounts.map((account) => <AccountCard key={account.accountNumber} account={account} />)}</section>
+      <CustomerLoanSummary data={data} actor={actor} setView={setView} />
       <section className="panel stack-top"><h2>Recent transactions</h2><TransactionsTable transactions={data.transactions.filter((txn) => accountNumbers.includes(txn.accountNumber)).slice(-6).reverse()} /></section>
     </>
   );
@@ -959,7 +978,7 @@ function CloseAccount({ user, data, apply, customerAccountNumber, notify, setMod
   function submit(event) {
     event.preventDefault();
     const payload = { ...form, accountNumber: selectedNumber };
-    const validation = validateClosureRequest(payload, account, data.closureRequests);
+    const validation = validateClosureRequest(payload, account, data.closureRequests, data.loans);
     if (validation) {
       setError(validation);
       return;
@@ -1310,73 +1329,6 @@ function Audit({ audit }) {
 function AuditList({ audit }) {
   if (!audit.length) return <div className="empty">No audit events found.</div>;
   return <div className="audit" data-testid="audit-list">{audit.map((item, index) => <div className="audit-entry" key={`${item.at}-${index}`}><strong>{item.action}</strong><span className="muted">{item.actor} - {dateTime(item.at)}</span></div>)}</div>;
-}
-
-function Status({ value }) {
-  return <span className={`status ${statusClass(value)}`}>{value}</span>;
-}
-
-function Detail({ label, value }) {
-  return <div className="detail-item"><div className="detail-label">{label}</div><div className="detail-value">{value}</div></div>;
-}
-
-function Field({ label, children }) {
-  return <div className="field"><label>{label}</label>{children}</div>;
-}
-
-function FormInput({ label, type = "text", value = "", onChange, testId, className = "", required = false }) {
-  return <div className={`field ${className}`}><label>{label}{required ? <span className="required-marker">*</span> : null}</label><input type={type} value={value || ""} data-testid={testId} onChange={(e) => onChange(e.target.value)} required={required} /></div>;
-}
-
-function FormSelect({ label, options, value = "", onChange, testId, className = "", required = false }) {
-  return <div className={`field ${className}`}><label>{label}{required ? <span className="required-marker">*</span> : null}</label><select value={value || ""} data-testid={testId} onChange={(e) => onChange(e.target.value)} required={required}><option value="">Select</option>{options.map((option) => <option key={option}>{option}</option>)}</select></div>;
-}
-
-/**
- * Popup shell for record details. `blocked` is set while a confirmation dialog
- * sits on top, so Escape closes that one first rather than yanking this away
- * from underneath it.
- */
-function DetailDialog({ title, subtitle, status, onClose, blocked, testId, children }) {
-  useEffect(() => {
-    function onKeyDown(event) {
-      if (event.key === "Escape" && !blocked) onClose();
-    }
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [onClose, blocked]);
-
-  return (
-    <div
-      className="modal-backdrop detail-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      data-testid={testId}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !blocked) onClose();
-      }}
-    >
-      <div className="modal modal-wide">
-        <header className="modal-head">
-          <div>
-            <h2>{title}</h2>
-            {subtitle ? <p className="muted">{subtitle}</p> : null}
-          </div>
-          <div className="modal-head-actions">
-            {status}
-            <button type="button" className="icon-button" data-testid="close-detail" aria-label="Close details" onClick={onClose}><X size={18} /></button>
-          </div>
-        </header>
-        <div className="modal-body">{children}</div>
-      </div>
-    </div>
-  );
 }
 
 function ApplicationDetailDialog(props) {

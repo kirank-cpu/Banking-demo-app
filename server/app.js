@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { addAudit, db, describeDatabase, ensureReady, insertRow, isRemote, nextReference, query, queryOne, readState, updateRow } from "./db.js";
+import { registerLoanRoutes } from "./loans.js";
 import { debitTypes, openClosureStatuses, transactionTypes, validateApplication, validateClosureRequest, validateTransfer } from "./rules.js";
 
 /**
@@ -86,6 +87,8 @@ async function inTransaction(work) {
     throw error;
   }
 }
+
+registerLoanRoutes({ apiRouter, handle, RequestError, inTransaction });
 
 apiRouter.get("/health", async (request, response, next) => {
   // Reachable without the code, but only says whether the service is up and gated.
@@ -311,7 +314,8 @@ apiRouter.post("/closure-requests", handle(async (request) => {
   return inTransaction(async (tx) => {
     const account = await queryOne(tx, "SELECT * FROM accounts WHERE accountNumber = ?", [String(form.accountNumber || "")]);
     const existing = await query(tx, "SELECT accountNumber, status FROM closureRequests");
-    const problem = validateClosureRequest(form, account, existing);
+    const loans = await query(tx, "SELECT accountNumber, status FROM loans");
+    const problem = validateClosureRequest(form, account, existing, loans);
     if (problem) throw new RequestError(problem);
 
     const id = await nextReference(tx, "CLR", "closureRequests");
@@ -358,6 +362,8 @@ apiRouter.post("/closure-requests/:id/decision", handle(async (request) => {
       const account = await queryOne(tx, "SELECT * FROM accounts WHERE accountNumber = ?", [closureRequest.accountNumber]);
       if (!account) throw new RequestError("The account for this request no longer exists.");
       if (account.status === "Closed") throw new RequestError("This account is already closed.");
+      const servicing = await queryOne(tx, "SELECT id FROM loans WHERE accountNumber = ? AND status = 'Active'", [account.accountNumber]);
+      if (servicing) throw new RequestError(`Account ${account.accountNumber} still services loan ${servicing.id}, so it cannot be closed yet.`);
 
       // Settle the remaining balance first so the ledger still adds up after closure.
       if (account.currentBalance > 0) {

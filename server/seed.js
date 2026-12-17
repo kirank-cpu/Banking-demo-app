@@ -1,3 +1,5 @@
+import { creditScoreFor, debtToIncome, interestRateFor, monthlyPaymentFor, originationFeeFor, riskGradeFor } from "./rules.js";
+
 // Baseline demo data. Loaded when the database is empty and re-loaded by
 // POST /api/reset so every teammate can get back to a known state.
 
@@ -117,3 +119,90 @@ export const seedData = {
     { at: "2026-06-19T14:55:00.000Z", actor: "Noah Bennett", action: "Application APP-24002 submitted" }
   ]
 };
+
+// ---------------------------------------------------------------------------
+// Lending samples: one application at each desk, all for the seeded customer.
+// Priya's national ID ends in 2, so the demo bureau scores her 616 (grade C).
+// ---------------------------------------------------------------------------
+
+const priya = seedData.customers[0];
+const score = creditScoreFor(priya.nationalId);
+const grade = riskGradeFor(score);
+
+function loanBase(id, loanType, amount, termMonths, purpose, submittedAt) {
+  return {
+    id,
+    ownerUsername: "customer",
+    customerId: priya.customerId,
+    applicantName: `${priya.firstName} ${priya.lastName}`,
+    accountNumber: "8001200101",
+    loanType,
+    purpose,
+    amount,
+    termMonths,
+    employmentStatus: "Employed full-time",
+    annualIncome: priya.income,
+    monthlyDebt: 450,
+    documents: "payslip-may.pdf, bank-statement.pdf",
+    submittedAt
+  };
+}
+
+const referredRate = interestRateFor("Home Improvement Loan", grade, 36);
+const referredPayment = monthlyPaymentFor(12000, referredRate, 36);
+const acceptedRate = interestRateFor("Auto Loan", grade, 48);
+const acceptedPayment = monthlyPaymentFor(15000, acceptedRate, 48);
+
+seedData.loanApplications = [
+  { ...loanBase("LAP-30001", "Personal Loan", 6000, 24, "Consolidate two store cards into one payment", "2026-06-20T09:15:00.000Z"), status: "Submitted" },
+  {
+    ...loanBase("LAP-30002", "Home Improvement Loan", 12000, 36, "Replace the kitchen cabinets and countertops", "2026-06-18T13:40:00.000Z"),
+    status: "Pending Underwriting",
+    officer: "Lena Brooks",
+    identityVerified: 1,
+    incomeVerified: 1,
+    verificationNotes: "Payslip matches stated employer. ID checked against the account file.",
+    creditScore: score,
+    riskGrade: grade,
+    dti: debtToIncome(priya.income, 450, referredPayment),
+    creditCheckedAt: "2026-06-19T10:05:00.000Z",
+    recommendation: "Approve",
+    officerComments: "Stable employment, clean file. Grade C pricing applies.",
+    referredAt: "2026-06-19T10:20:00.000Z"
+  },
+  {
+    ...loanBase("LAP-30003", "Auto Loan", 15000, 48, "Used hatchback for commuting", "2026-06-12T11:00:00.000Z"),
+    status: "Offer Accepted",
+    officer: "Lena Brooks",
+    identityVerified: 1,
+    incomeVerified: 1,
+    verificationNotes: "Dealer invoice and payslip verified.",
+    creditScore: score,
+    riskGrade: grade,
+    dti: debtToIncome(priya.income, 450, acceptedPayment),
+    creditCheckedAt: "2026-06-13T09:30:00.000Z",
+    recommendation: "Approve",
+    officerComments: "Meets policy.",
+    referredAt: "2026-06-13T09:45:00.000Z",
+    underwriter: "Marcus Hale",
+    underwriterComments: "Approved as requested.",
+    decisionAt: "2026-06-14T15:10:00.000Z",
+    approvedAmount: 15000,
+    approvedTermMonths: 48,
+    interestRate: acceptedRate,
+    monthlyPayment: acceptedPayment,
+    originationFee: originationFeeFor(15000),
+    offerExpiresAt: "2026-06-28T15:10:00.000Z",
+    acceptedAt: "2026-06-15T08:20:00.000Z"
+  }
+];
+
+seedData.loanAudit = [
+  { at: "2026-06-12T11:00:00.000Z", actor: "Priya Nair", action: "Loan application LAP-30003 submitted" },
+  { at: "2026-06-13T09:45:00.000Z", actor: "Lena Brooks", action: "Loan application LAP-30003 referred to underwriting (recommend Approve)" },
+  { at: "2026-06-14T15:10:00.000Z", actor: "Marcus Hale", action: "Loan application LAP-30003 approved - offer issued" },
+  { at: "2026-06-15T08:20:00.000Z", actor: "Priya Nair", action: "Loan application LAP-30003 offer accepted" },
+  { at: "2026-06-18T13:40:00.000Z", actor: "Priya Nair", action: "Loan application LAP-30002 submitted" },
+  { at: "2026-06-19T10:20:00.000Z", actor: "Lena Brooks", action: "Loan application LAP-30002 referred to underwriting (recommend Approve)" },
+  { at: "2026-06-20T09:15:00.000Z", actor: "Priya Nair", action: "Loan application LAP-30001 submitted" }
+];

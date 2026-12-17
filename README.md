@@ -1,9 +1,43 @@
 # QA's Trust Bank - demo banking app
 
 A practice banking application for QA work: customer onboarding, reviewer approvals,
-teller funding, account closure, and a transaction ledger. All customer, account,
+teller funding, account closure, loans, and a transaction ledger. All customer, account,
 transaction, application, closure, and audit data lives in a shared SQLite database
 behind an Express API, so several teammates can work against the same records.
+
+## Loans
+
+Account holders can borrow against an active account. A loan moves through four desks,
+each with its own sign-in (all use password `demo123`):
+
+| Role | Username | What they do |
+| --- | --- | --- |
+| Account holder | sign in with Account ID + DOB (try `8001200101`, `1992-04-16`) | Apply, answer questions, accept or decline the offer, repay or settle early |
+| Lending Hub Officer | `loanofficer` | Picks up the application, verifies identity and income, runs the credit check, then refers (or declines / asks for more info) |
+| Credit Underwriter | `underwriter` | Approves (optionally a smaller counter-offer), declines, or asks for more info on referred applications |
+| Loan Operations | `loanops` | Disburses accepted offers; watches the loan book for overdue repayments |
+| Admin | `admin` | Sees everything and controls the loan calendar |
+
+`Submitted -> In Verification -> Pending Underwriting -> Offer Issued -> Offer Accepted -> Disbursed`,
+with `Needs More Info` (back to the customer), `Declined` and `Withdrawn` as side exits.
+
+Rules worth knowing when testing:
+
+- **Credit score is predictable.** The simulated bureau uses the last digit of the applicant's national ID:
+  `0` gives 560, each digit adds 28, `9` gives 812. Below 600 (grade D) can only be declined.
+  Grades A/B/C add 0 / 2 / 4.5 points to the product's base rate.
+- **Policy limits.** Debt-to-income above 50% cannot be approved; a customer can hold one open application
+  per product and three active loans; unemployed applicants and income under $15,000 are rejected.
+- **Separation of duties.** Only an underwriter approves, and not the officer who verified it. The API enforces roles.
+- **Fees.** 1% origination fee (min $25, max $500) is debited at disbursement; a $25 late fee applies once an instalment is
+  more than 5 days overdue. Offers expire after 14 days.
+- **Repayments** are monthly annuity instalments paid from the customer's account (`Loan Repayment` in the ledger).
+  An account that services an active loan cannot be closed.
+- **Loan calendar.** Instalments fall due a month apart, so the admin Control Center has a "Loan calendar" panel
+  to move lending dates forward (+7 / +30 days) and test due, overdue and late-fee behaviour. It only affects loans.
+
+Three sample applications (one per desk) are seeded for the existing customer, including into databases that
+predate lending.
 
 ## Running it
 
