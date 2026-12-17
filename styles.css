@@ -1058,6 +1058,35 @@ tr:last-child td {
   color: #4d5f66;
 }
 
+.status.in-verification,
+.status.pending-underwriting,
+.status.due-soon,
+.status.offer-issued {
+  background: #fff4e0;
+  color: var(--warning);
+}
+
+.status.offer-accepted,
+.status.disbursed,
+.status.paid,
+.status.paid-off,
+.status.prepaid {
+  background: #dff4ea;
+  color: var(--success);
+}
+
+.status.declined,
+.status.overdue {
+  background: #fde3e8;
+  color: #9e1d3d;
+}
+
+.status.withdrawn,
+.status.scheduled {
+  background: #e8ecee;
+  color: #4d5f66;
+}
+
 /* ---------- details ---------- */
 
 .detail-list {
@@ -1399,5 +1428,178 @@ tr:last-child td {
 
   .window-lit {
     opacity: 0.85;
+  }
+}
+
+/* ---------- lending ---------- */
+
+.panel-head {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.panel-head h2 {
+  margin: 0;
+}
+
+.link-button {
+  background: none;
+  border: 0;
+  color: var(--brand);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.clock-chip {
+  background: #fff4e0;
+  border: 1px solid #f0d49a;
+  border-radius: 999px;
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+
+.grade-chip {
+  background: var(--soft);
+  border-radius: 6px;
+  color: var(--brand-dark);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 1px 7px;
+}
+
+.loan-estimate {
+  background: var(--soft);
+  border: 1px solid #cfe5e5;
+  border-radius: var(--radius-sm);
+  color: var(--brand-dark);
+  font-size: 14px;
+  line-height: 1.5;
+  margin-top: 14px;
+  padding: 11px 14px;
+}
+
+.callout {
+  background: #f7fafb;
+  border-left: 4px solid var(--brand-light);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+}
+
+.callout p {
+  margin: 4px 0 0;
+}
+
+.offer-card {
+  background: #fbfdfd;
+  border: 1px solid #cfe5e5;
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+
+.offer-card h3,
+.stack-top > h3,
+[data-testid="loan-officer-desk"] h3,
+[data-testid="loan-underwriter-desk"] h3,
+[data-testid="loan-disburse-desk"] h3 {
+  font-size: 15px;
+  margin: 4px 0 8px;
+}
+
+.stepper {
+  display: flex;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.step {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 6px;
+  position: relative;
+  text-align: center;
+}
+
+.step::before {
+  background: var(--line);
+  content: "";
+  height: 3px;
+  left: -50%;
+  position: absolute;
+  top: 13px;
+  width: 100%;
+}
+
+.step:first-child::before {
+  display: none;
+}
+
+.step-dot {
+  align-items: center;
+  background: #fff;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  position: relative;
+  width: 28px;
+  z-index: 1;
+}
+
+.step.done,
+.step.current {
+  color: var(--brand-dark);
+}
+
+.step.done::before,
+.step.current::before {
+  background: var(--brand-light);
+}
+
+.step.done .step-dot {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+
+.step.current .step-dot {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 4px rgba(20, 160, 160, 0.18);
+  color: var(--brand);
+}
+
+.step.stopped {
+  color: #9e1d3d;
+}
+
+.step.stopped::before {
+  background: #e7a3b3;
+}
+
+.step.stopped .step-dot {
+  background: #fde3e8;
+  border-color: #9e1d3d;
+  color: #9e1d3d;
+}
+
+@media (max-width: 620px) {
+  .step-label {
+    font-size: 10px;
   }
 }

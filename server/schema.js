@@ -128,6 +128,94 @@ CREATE TABLE IF NOT EXISTS audit (
   action TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS loanApplications (
+  id                  TEXT PRIMARY KEY,
+  ownerUsername       TEXT,
+  customerId          TEXT NOT NULL REFERENCES customers(customerId),
+  applicantName       TEXT,
+  accountNumber       TEXT NOT NULL REFERENCES accounts(accountNumber),
+  loanType            TEXT NOT NULL,
+  purpose             TEXT,
+  amount              REAL NOT NULL,
+  termMonths          INTEGER NOT NULL,
+  employmentStatus    TEXT,
+  annualIncome        REAL,
+  monthlyDebt         REAL DEFAULT 0,
+  documents           TEXT,
+  status              TEXT NOT NULL,
+  submittedAt         TEXT NOT NULL,
+  officer             TEXT DEFAULT '',
+  identityVerified    INTEGER DEFAULT 0,
+  incomeVerified      INTEGER DEFAULT 0,
+  verificationNotes   TEXT DEFAULT '',
+  creditScore         INTEGER,
+  riskGrade           TEXT DEFAULT '',
+  dti                 REAL,
+  creditCheckedAt     TEXT DEFAULT '',
+  recommendation      TEXT DEFAULT '',
+  officerComments     TEXT DEFAULT '',
+  referredAt          TEXT DEFAULT '',
+  infoRequest         TEXT DEFAULT '',
+  infoRequestedBy     TEXT DEFAULT '',
+  customerResponse    TEXT DEFAULT '',
+  underwriter         TEXT DEFAULT '',
+  underwriterComments TEXT DEFAULT '',
+  decisionAt          TEXT DEFAULT '',
+  approvedAmount      REAL,
+  approvedTermMonths  INTEGER,
+  interestRate        REAL,
+  monthlyPayment      REAL,
+  originationFee      REAL,
+  offerExpiresAt      TEXT DEFAULT '',
+  acceptedAt          TEXT DEFAULT '',
+  closedReason        TEXT DEFAULT '',
+  disbursedBy         TEXT DEFAULT '',
+  disbursedAt         TEXT DEFAULT '',
+  loanId              TEXT DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS loans (
+  id                         TEXT PRIMARY KEY,
+  applicationId              TEXT NOT NULL REFERENCES loanApplications(id),
+  customerId                 TEXT NOT NULL REFERENCES customers(customerId),
+  accountNumber              TEXT NOT NULL REFERENCES accounts(accountNumber),
+  loanType                   TEXT NOT NULL,
+  principal                  REAL NOT NULL,
+  interestRate               REAL NOT NULL,
+  termMonths                 INTEGER NOT NULL,
+  monthlyPayment             REAL NOT NULL,
+  originationFee             REAL DEFAULT 0,
+  status                     TEXT NOT NULL,
+  disbursedAt                TEXT NOT NULL,
+  outstandingPrincipal       REAL NOT NULL,
+  paidInstallments           INTEGER DEFAULT 0,
+  closedAt                   TEXT DEFAULT '',
+  disbursementTransactionId  TEXT DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS loanInstallments (
+  id                   TEXT PRIMARY KEY,
+  loanId               TEXT NOT NULL REFERENCES loans(id),
+  number               INTEGER NOT NULL,
+  dueDate              TEXT NOT NULL,
+  principalDue         REAL NOT NULL,
+  interestDue          REAL NOT NULL,
+  amountDue            REAL NOT NULL,
+  status               TEXT NOT NULL,
+  paidAt               TEXT DEFAULT '',
+  paidAmount           REAL DEFAULT 0,
+  lateFee              REAL DEFAULT 0,
+  paymentTransactionId TEXT DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idxLoanAppsCustomer    ON loanApplications(customerId);
+CREATE INDEX IF NOT EXISTS idxLoansCustomer       ON loans(customerId);
+CREATE INDEX IF NOT EXISTS idxInstallmentsLoan    ON loanInstallments(loanId);
 CREATE INDEX IF NOT EXISTS idxTransactionsAccount ON transactions(accountNumber);
 CREATE INDEX IF NOT EXISTS idxAccountsCustomer    ON accounts(customerId);
 CREATE INDEX IF NOT EXISTS idxClosureAccount      ON closureRequests(accountNumber);

@@ -71,5 +71,19 @@ export const api = {
   postTransaction: (transaction) => request("/transactions", transaction),
   createTransfer: (form, actor) => request("/transfers", { form, actor }),
   createClosureRequest: (form, actor) => request("/closure-requests", { form, actor }),
-  decideClosureRequest: (id, decision, comments, reviewer) => request(`/closure-requests/${id}/decision`, { decision, comments, reviewer })
+  decideClosureRequest: (id, decision, comments, reviewer) => request(`/closure-requests/${id}/decision`, { decision, comments, reviewer }),
+
+  // Lending. `actor` carries the role and, for customers, the customerId.
+  createLoanApplication: (form, actor) => request("/loan-applications", { form, actor }),
+  startLoanVerification: (id, actor) => request(`/loan-applications/${id}/start`, { actor }),
+  saveLoanVerification: (id, body, actor) => request(`/loan-applications/${id}/verification`, { ...body, actor }),
+  runCreditCheck: (id, actor) => request(`/loan-applications/${id}/credit-check`, { actor }),
+  referLoanApplication: (id, recommendation, comments, actor) => request(`/loan-applications/${id}/refer`, { recommendation, comments, actor }),
+  decideLoanApplication: (id, body, actor) => request(`/loan-applications/${id}/decision`, { ...body, actor }),
+  respondToLoanApplication: (id, message, documents, actor) => request(`/loan-applications/${id}/respond`, { message, documents, actor }),
+  acceptLoanOffer: (id, actor) => request(`/loan-applications/${id}/accept`, { actor }),
+  withdrawLoanApplication: (id, reason, actor) => request(`/loan-applications/${id}/withdraw`, { reason, actor }),
+  disburseLoan: (id, actor) => request(`/loan-applications/${id}/disburse`, { actor }),
+  payLoan: (id, kind, fromAccountNumber, actor) => request(`/loans/${id}/payments`, { kind, fromAccountNumber, actor }),
+  setDemoClock: (days, actor) => request("/demo-clock", { days, actor })
 };

@@ -35,7 +35,11 @@ export const columns = {
   transactions: ["id", "accountNumber", "type", "direction", "amount", "balanceAfter", "description", "status", "createdBy", "createdAt"],
   closureRequests: ["id", "accountNumber", "customerId", "ownerUsername", "accountHolder", "reason", "details", "payoutMethod", "payoutReference", "status", "submittedAt", "reviewer", "reviewerComments", "decisionAt", "closingBalance", "payoutTransactionId"],
   transfers: ["id", "fromAccountNumber", "transferType", "toAccountNumber", "beneficiaryName", "bankName", "routingNumber", "amount", "description", "status", "createdBy", "createdAt", "debitTransactionId", "creditTransactionId"],
-  audit: ["at", "actor", "action"]
+  audit: ["at", "actor", "action"],
+  loanApplications: ["id", "ownerUsername", "customerId", "applicantName", "accountNumber", "loanType", "purpose", "amount", "termMonths", "employmentStatus", "annualIncome", "monthlyDebt", "documents", "status", "submittedAt", "officer", "identityVerified", "incomeVerified", "verificationNotes", "creditScore", "riskGrade", "dti", "creditCheckedAt", "recommendation", "officerComments", "referredAt", "infoRequest", "infoRequestedBy", "customerResponse", "underwriter", "underwriterComments", "decisionAt", "approvedAmount", "approvedTermMonths", "interestRate", "monthlyPayment", "originationFee", "offerExpiresAt", "acceptedAt", "closedReason", "disbursedBy", "disbursedAt", "loanId"],
+  loans: ["id", "applicationId", "customerId", "accountNumber", "loanType", "principal", "interestRate", "termMonths", "monthlyPayment", "originationFee", "status", "disbursedAt", "outstandingPrincipal", "paidInstallments", "closedAt", "disbursementTransactionId"],
+  loanInstallments: ["id", "loanId", "number", "dueDate", "principalDue", "interestDue", "amountDue", "status", "paidAt", "paidAmount", "lateFee", "paymentTransactionId"],
+  settings: ["key", "value"]
 };
 
 // libSQL only binds primitives, so normalise every value down to the four types
@@ -95,10 +99,15 @@ export async function readState() {
     "SELECT * FROM transactions ORDER BY createdAt",
     "SELECT * FROM closureRequests ORDER BY submittedAt",
     "SELECT * FROM transfers ORDER BY createdAt",
-    "SELECT at, actor, action FROM audit ORDER BY id"
+    "SELECT at, actor, action FROM audit ORDER BY id",
+    "SELECT * FROM loanApplications ORDER BY submittedAt",
+    "SELECT * FROM loans ORDER BY disbursedAt",
+    "SELECT * FROM loanInstallments ORDER BY loanId, number",
+    "SELECT * FROM settings"
   ], "read");
-  const [customers, applications, accounts, transactions, closureRequests, transfers, audit] = results.map(toRows);
-  return { customers, applications, accounts, transactions, closureRequests, transfers, audit };
+  const [customers, applications, accounts, transactions, closureRequests, transfers, audit, loanApplications, loans, loanInstallments, settings] = results.map(toRows);
+  const clockOffsetDays = Number(settings.find((row) => row.key === "clockOffsetDays")?.value) || 0;
+  return { customers, applications, accounts, transactions, closureRequests, transfers, audit, loanApplications, loans, loanInstallments, clockOffsetDays };
 }
 
 /** `APP-00007` style reference built from the highest digits already stored. */
@@ -111,7 +120,7 @@ export async function nextReference(executor, prefix, table, column = "id") {
 async function seedDatabase() {
   const tx = await db.transaction("write");
   try {
-    for (const table of ["audit", "transfers", "closureRequests", "transactions", "accounts", "applications", "customers"]) {
+    for (const table of ["loanInstallments", "loans", "loanApplications", "settings", "audit", "transfers", "closureRequests", "transactions", "accounts", "applications", "customers"]) {
       await tx.execute(`DELETE FROM ${table}`);
     }
     await tx.execute("DELETE FROM sqlite_sequence WHERE name = 'audit'");
@@ -122,11 +131,26 @@ async function seedDatabase() {
     for (const request of seedData.closureRequests) await insertRow(tx, "closureRequests", request);
     for (const transfer of seedData.transfers) await insertRow(tx, "transfers", transfer);
     for (const entry of seedData.audit) await insertRow(tx, "audit", entry);
+    await seedLoanSamples(tx);
     await tx.commit();
   } catch (error) {
     await tx.rollback();
     throw error;
   }
+}
+
+/**
+ * A few loan applications parked at different desks so every lending role has
+ * something to pick up on first sign-in. Only inserted when the customer they
+ * belong to exists, and only into an empty loan book.
+ */
+async function seedLoanSamples(executor) {
+  const [{ count }] = await query(executor, "SELECT COUNT(*) AS count FROM loanApplications");
+  if (Number(count) > 0) return;
+  const owner = await queryOne(executor, "SELECT customerId FROM accounts WHERE accountNumber = ?", ["8001200101"]);
+  if (!owner) return;
+  for (const application of seedData.loanApplications) await insertRow(executor, "loanApplications", application);
+  for (const entry of seedData.loanAudit) await insertRow(executor, "audit", entry);
 }
 
 // Serverless functions have no startup hook, so schema creation and first-run
@@ -139,6 +163,7 @@ export function ensureReady() {
       await db.executeMultiple(schema);
       const [{ count }] = await query(db, "SELECT COUNT(*) AS count FROM applications");
       if (Number(count) === 0) await seedDatabase();
+      else await seedLoanSamples(db); // databases created before lending existed
     })().catch((error) => {
       readyPromise = undefined; // let the next request retry instead of caching the failure
       throw error;
